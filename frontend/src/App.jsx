@@ -334,6 +334,18 @@ function downloadFile(filename, content, mimeType) {
   URL.revokeObjectURL(url);
 }
 
+function viewFile(content, mimeType) {
+  const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const tab = window.open(url, "_blank");
+  if (!tab) {
+    URL.revokeObjectURL(url);
+    window.alert("The new tab was blocked. Allow pop-ups for this site and try again.");
+    return;
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 function asRecordArray(data) {
   if (Array.isArray(data)) return data;
   if (data && typeof data === "object") return [data];
@@ -468,7 +480,15 @@ function exportData(data, format, filenameBase) {
     default:
       return;
   }
-  downloadFile(`${filenameBase}.${ext}`, content, mimeType);
+  const filename = `${filenameBase}.${ext}`;
+  const shouldView = window.confirm(
+    `View ${filename} in a new tab?\n\nChoose Cancel to download it instead.`
+  );
+  if (shouldView) {
+    viewFile(content, mimeType);
+  } else {
+    downloadFile(filename, content, mimeType);
+  }
 }
 
 function ExportBar({ data, filenameBase }) {
