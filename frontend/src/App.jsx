@@ -238,28 +238,39 @@ const TABS = [
   { id: "manageComments", label: "Manage Comments" },
 ];
 
+const pendingApiGets = new Map();
+
 async function apiGet(path, params = {}) {
   const qs = new URLSearchParams(params).toString();
-  const res = await fetch(`/api/${path}${qs ? `?${qs}` : ""}`);
-  const raw = await res.text();
-  let data;
+  const url = `/api/${path}${qs ? `?${qs}` : ""}`;
+  const existingRequest = pendingApiGets.get(url);
+  if (existingRequest) return existingRequest;
+
+  const request = (async () => {
+    const res = await fetch(url);
+    const raw = await res.text();
+    let data;
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      // A non-JSON body usually comes from a proxy or server error page.
+      const message =
+        res.status === 429
+          ? "The API is temporarily limiting requests (HTTP 429). Please wait a moment and try again."
+          : `Request failed (${res.status}). The server may have timed out — try again, or narrow the request.`;
+      throw new Error(res.ok ? "The server returned an unexpected response. Please try again." : message);
+    }
+    if (!res.ok) {
+      throw new Error(data.error || "Request couldn't be processed");
+    }
+    return data;
+  })();
+  pendingApiGets.set(url, request);
   try {
-    data = raw ? JSON.parse(raw) : {};
-  } catch {
-    // A non-JSON body usually means a proxy/server timeout or crash page
-    // came back instead of a real API response (this can happen on very
-    // heavy requests, like walking every comment on a huge video) — surface
-    // something readable instead of a raw JSON.parse error.
-    throw new Error(
-      res.ok
-        ? "The server returned an unexpected response. Please try again."
-        : `Request failed (${res.status}). The server may have timed out — try again, or narrow the request.`
-    );
+    return await request;
+  } finally {
+    if (pendingApiGets.get(url) === request) pendingApiGets.delete(url);
   }
-  if (!res.ok) {
-    throw new Error(data.error || "Request couldn't be processed");
-  }
-  return data;
 }
 
 // ── Saved-items change broadcasting ──────────────────────────────────────
@@ -3846,13 +3857,13 @@ function VideoPlayerTab() {
 
 export default function App() {
   const [tab, setTab] = useState("video");
+  const [visitedTabs, setVisitedTabs] = useState(() => new Set(["video"]));
   const [apiKeySet, setApiKeySet] = useState(true);
   const [scrollPositions, setScrollPositions] = useState({}); // ← NEW
 
   useEffect(() => {
-    fetch("/api/health")
-      .then((r) => r.json())
-      .then((d) => setApiKeySet(!!d.apiKeySet))
+    apiGet("health")
+      .then((data) => setApiKeySet(!!data.apiKeySet))
       .catch(() => { });
   }, []);
 
@@ -3888,6 +3899,7 @@ export default function App() {
                   ...prev,
                   [tab]: window.scrollY,
                 }));
+                setVisitedTabs((prev) => new Set(prev).add(t.id));
                 setTab(t.id);
               }}
             >
@@ -3907,18 +3919,18 @@ export default function App() {
             </div>
           )}
 
-          <div style={{ display: tab === "video" ? "block" : "none" }}><VideoTab /></div>
-          <div style={{ display: tab === "player" ? "block" : "none" }}><VideoPlayerTab /></div>
-          <div style={{ display: tab === "channel" ? "block" : "none" }}><ChannelTab active={tab === "channel"} /></div>
-          <div style={{ display: tab === "comment" ? "block" : "none" }}><CommentTab /></div>
-          <div style={{ display: tab === "comments" ? "block" : "none" }}><CommentsTab active={tab === "comments"} /></div>
-          <div style={{ display: tab === "commentPicker" ? "block" : "none" }}><CommentPickerTab /></div>
-          <div style={{ display: tab === "playlist" ? "block" : "none" }}><PlaylistTab active={tab === "playlist"} /></div>
-          <div style={{ display: tab === "search" ? "block" : "none" }}><SearchTab /></div>
-          <div style={{ display: tab === "manageChannels" ? "block" : "none" }}><ChannelManagerTab /></div>
-          <div style={{ display: tab === "manageVideos" ? "block" : "none" }}><VideoManagerTab /></div>
-          <div style={{ display: tab === "managePlaylists" ? "block" : "none" }}><PlaylistManagerTab /></div>
-          <div style={{ display: tab === "manageComments" ? "block" : "none" }}><CommentManagerTab /></div>
+          {visitedTabs.has("video") && <div style={{ display: tab === "video" ? "block" : "none" }}><VideoTab /></div>}
+          {visitedTabs.has("player") && <div style={{ display: tab === "player" ? "block" : "none" }}><VideoPlayerTab /></div>}
+          {visitedTabs.has("channel") && <div style={{ display: tab === "channel" ? "block" : "none" }}><ChannelTab active={tab === "channel"} /></div>}
+          {visitedTabs.has("comment") && <div style={{ display: tab === "comment" ? "block" : "none" }}><CommentTab /></div>}
+          {visitedTabs.has("comments") && <div style={{ display: tab === "comments" ? "block" : "none" }}><CommentsTab active={tab === "comments"} /></div>}
+          {visitedTabs.has("commentPicker") && <div style={{ display: tab === "commentPicker" ? "block" : "none" }}><CommentPickerTab /></div>}
+          {visitedTabs.has("playlist") && <div style={{ display: tab === "playlist" ? "block" : "none" }}><PlaylistTab active={tab === "playlist"} /></div>}
+          {visitedTabs.has("search") && <div style={{ display: tab === "search" ? "block" : "none" }}><SearchTab /></div>}
+          {visitedTabs.has("manageChannels") && <div style={{ display: tab === "manageChannels" ? "block" : "none" }}><ChannelManagerTab /></div>}
+          {visitedTabs.has("manageVideos") && <div style={{ display: tab === "manageVideos" ? "block" : "none" }}><VideoManagerTab /></div>}
+          {visitedTabs.has("managePlaylists") && <div style={{ display: tab === "managePlaylists" ? "block" : "none" }}><PlaylistManagerTab /></div>}
+          {visitedTabs.has("manageComments") && <div style={{ display: tab === "manageComments" ? "block" : "none" }}><CommentManagerTab /></div>}
         </div>
       </main>
     </div>
