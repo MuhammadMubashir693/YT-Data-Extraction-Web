@@ -360,7 +360,8 @@ Description: Fetch a single comment by ID.
 
 Query parameters:
 
-- `q` (required) — a bare comment ID, or a YouTube URL containing an `lc=` parameter.
+- `q` (required) — a bare comment ID, a YouTube comment URL containing an `lc=` parameter, or a video URL when using the separate `lc` parameter.
+- `lc` (optional) — comment ID, for cases where `q` contains the video URL separately (for example `?q=<video-url>&lc=<comment-id>`).
 
 Response: `200 OK`
 
@@ -383,7 +384,7 @@ Note on `videoId`: YouTube's API only reliably includes `videoId` in the
 snippet for **top-level** comments — it's typically omitted for replies.
 If the comment being looked up is a reply, this endpoint falls back to
 parsing a video ID out of the input `q` itself (useful if you passed a
-full URL containing both `v=` and `lc=`); otherwise it will be `null`,
+video URL in `q`); otherwise it will be `null`,
 and in-comment timestamp links won't be resolvable client-side.
 
 Errors:

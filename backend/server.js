@@ -1496,6 +1496,11 @@ app.get("/api/channel-playlists", async (req, res) => {
  *         required: true
  *         schema: { type: string }
  *         description: Comment ID or URL with lc param
+ *       - in: query
+ *         name: lc
+ *         required: false
+ *         schema: { type: string }
+ *         description: Comment ID, useful when q contains the video URL separately
  *     responses:
  *       200: { description: Comment object }
  *       400: { description: Invalid comment ID }
@@ -1504,8 +1509,9 @@ app.get("/api/channel-playlists", async (req, res) => {
 
 app.get("/api/comment", async (req, res) => {
   try {
-    const raw = req.query.q || "";
-    const commentId = parseCommentId(raw);
+    const raw = typeof req.query.q === "string" ? req.query.q : "";
+    const lc = typeof req.query.lc === "string" ? req.query.lc : "";
+    const commentId = parseCommentId(raw) || parseCommentId(lc);
     if (!commentId) {
       return res.status(400).json({ error: "Could not parse a valid comment ID from the input." });
     }
